@@ -49,7 +49,9 @@ The transformer uses **weight-tied** input and output embeddings. All
 inference time so that multiple stochastic forward passes can be used to
 estimate uncertainty
 (`tests/test_model.py::test_mcdropout_stays_on_in_eval`,
-`::test_model_forward_passes_differ_in_eval`).
+`::test_model_forward_passes_differ_in_eval`). The self-attention is causal:
+a position's logits do not change when any later token changes
+(`tests/test_model.py::test_logits_do_not_depend_on_later_tokens`).
 
 ---
 
