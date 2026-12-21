@@ -77,6 +77,33 @@ def test_model_forward_passes_differ_in_eval(
     assert not torch.equal(first, second)
 
 
+def test_logits_do_not_depend_on_later_tokens() -> None:
+    """The attention is causal: a position never sees a token after it.
+
+    Changing the token at position j, one position at a time, must leave the
+    logits at every position before j as they were, and must change the
+    logits at j itself (the control that the change reached the model).
+    Dropout is set to zero so the two passes differ only by the token.
+    Across 10 seeds on 2026-12-21 the positions before j moved by exactly
+    0.0 and position j by at least 0.40, so 1e-6 and 1e-3 sit far from
+    both. Without this test an all-ones mask left all 119 others green.
+    """
+    torch.manual_seed(0)
+    config = FoundationModelConfig.tiny()
+    config.dropout_rate = 0.0
+    model = FoundationModel(config)
+    ids = torch.randint(0, config.vocab_size, (2, 8))
+
+    with torch.no_grad():
+        base = model(ids)
+        for j in range(ids.shape[1]):
+            changed = ids.clone()
+            changed[:, j] = (changed[:, j] + 1) % config.vocab_size
+            out = model(changed)
+            assert torch.allclose(out[:, :j], base[:, :j], rtol=0.0, atol=1e-6), j
+            assert (out[:, j] - base[:, j]).abs().amax(dim=-1).min().item() > 1e-3, j
+
+
 def test_n_parameters_positive(tiny_model: FoundationModel) -> None:
     assert tiny_model.n_parameters > 0
 
